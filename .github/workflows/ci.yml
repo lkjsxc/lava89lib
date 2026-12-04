@@ -1,0 +1,51 @@
+name: Build and smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: example/package-lock.json
+      - name: Install pinned Rust toolchain
+        working-directory: source
+        run: rustup toolchain install --profile minimal --no-self-update
+      - name: Install matching wasm-bindgen CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          asset=wasm-bindgen-0.2.122-x86_64-unknown-linux-musl.tar.gz
+          gh release download 0.2.122 --repo wasm-bindgen/wasm-bindgen --pattern "$asset" --pattern "$asset.sha256sum"
+          sha256sum -c "$asset.sha256sum"
+          tar -xzf "$asset"
+          echo "$RUNNER_TEMP/${asset%.tar.gz}" >> "$GITHUB_PATH"
+      - name: Build and pack library
+        run: ./scripts/build.sh
+      - name: Install example and Chromium
+        working-directory: example
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Smoke published npm package
+        working-directory: example
+        run: npm run smoke
+      - name: Smoke freshly built package
+        working-directory: example
+        run: |
+          npm install --no-save --package-lock=false ../dist/lava89lib-0.1.0.tgz
+          npm run smoke

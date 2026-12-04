@@ -1,0 +1,134 @@
+# lava89lib
+
+A browser-only Nostr client library using the Rust/WebAssembly engine from
+[lava89](https://github.com/lkjsxc/lava89). Each client owns a dedicated module
+Worker, relay connections and a bounded, verified event cache. No backend,
+default relay list, account system or private-key vault is required.
+
+- [npm package](https://www.npmjs.com/package/lava89lib)
+- [Releases](https://github.com/lkjsxc/lava89/releases?q=lava89lib)
+- [v0.1.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.1.0)
+- [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/lib/index.d.ts)
+
+## Install
+
+```sh
+npm install lava89lib
+```
+
+Modern browsers with WebAssembly and dedicated module Workers are supported.
+Named persistent storage additionally requires IndexedDB and Web Locks.
+This is a browser library, not a Node.js or SSR client. For Vite, exclude
+`lava89lib` from `optimizeDeps` so Worker assets resolve correctly.
+
+## Usage
+
+```js
+import { createClient } from 'lava89lib';
+
+const client = createClient({
+  relays: ['wss://relay.damus.io'],
+  storage: 'memory',
+});
+await client.ready;
+try {
+  const recent = await client.query({ kinds: [1], limit: 10 },
+    { timeout: 5000 });
+  console.log(recent);
+  const sub = client.subscribe({ kinds: [1], limit: 0 }, {
+    onEvent: event => console.log(event.content),
+    onEose: () => console.log('Caught up'),
+    onError: console.error,
+  });
+  await sub.ready;
+  await new Promise(resolve => setTimeout(resolve, 10000));
+  sub.close();
+} finally { await client.close(); }
+```
+
+## API
+
+| Member | Description |
+| --- | --- |
+| `createClient({ relays, storage?, signer?, onStorageError? })` | Create an isolated client; await its `ready` promise. |
+| `client.query(filters, { timeout? })` | Collect unique verified events until EOSE or the deadline (milliseconds). |
+| `client.subscribe(filters, { onEvent, onEose?, onError? })` | Subscribe to verified events; returns a subscription with `ready` and `close()`. |
+| `client.publish(event)` | Send a signed event or sign an event template using the supplied signer; returns the ID and per-relay results. |
+| `client.setRelays(relays)` | Change the configured relay set. |
+| `client.close()` | Release all client resources; returns a promise. |
+
+Filters accept a NIP-01 filter or array of filters. Storage defaults to
+`'memory'`; use `{ namespace: 'my-reader' }` for persistent storage.
+A signer implements asynchronous `getPublicKey()` and `signEvent(event)`,
+for example a NIP-07 browser extension. The library verifies the returned
+signature and payload. Already signed events require no signer.
+A query timeout returns collected results, not proof that no other matches
+exist.
+
+## Example
+
+With Node.js 24 and npm installed, run from the repository root:
+
+```sh
+./scripts/example.sh
+```
+
+Open the URL printed by Vite, enter a relay URL and click Read.
+The example uses the published npm version 0.1.0, not a workspace link.
+It reads only and never publishes. To test it against a disposable local
+relay with headless Chromium:
+
+```sh
+cd example
+npm ci
+npx playwright install chromium
+npm run smoke
+```
+
+On Linux, use `npx playwright install --with-deps chromium` if browser
+system libraries are missing.
+
+## Build from source
+
+Requires Git, Node.js 24, npm, Rustup and wasm-bindgen-cli 0.2.122.
+Install the Rust toolchain specified by the submodule, including its
+WebAssembly target, and the matching wasm-bindgen CLI:
+
+```sh
+git clone --recursive https://github.com/lkjsxc/lava89lib.git
+cd lava89lib
+(cd source && rustup toolchain install --profile minimal --no-self-update)
+(cd source && cargo install --locked wasm-bindgen-cli --version 0.2.122)
+./scripts/build.sh
+```
+
+The tarball appears in `dist/`. If wasm-bindgen is installed outside PATH,
+set `LKJSTR_WASM_BINDGEN` to its executable path. The build uses the upstream
+library build script and npm pack, not a separate implementation.
+
+## Source and contributions
+
+The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
+of truth. The `source/` Git submodule is pinned to the commit tagged
+`lava89lib-v0.1.0`, corresponding to npm 0.1.0.
+
+| Upstream path | Responsibility |
+| --- | --- |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/scripts/build-lava89lib.sh) | Upstream package builder |
+
+File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
+Changes to the library API or engine implementation belong upstream in
+lava89; changes to this repository should concern its documentation,
+examples, build entry point or release pin. No engine code is duplicated.
+
+## License
+
+Apache-2.0. Copyright 2026 lkjsxc. See [LICENSE](LICENSE), [NOTICE](NOTICE),
+and the third-party notices included in the built npm package.

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>lava89lib example</title>
+</head>
+<body>
+  <h1>Read Nostr notes</h1>
+  <form id="reader">
+    <label for="relay">Relay URL</label>
+    <input id="relay" type="url" value="wss://relay.damus.io" required>
+    <button type="submit">Read</button>
+  </form>
+  <p id="status" role="status">Enter a relay URL to get started.</p>
+  <ol id="notes"></ol>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

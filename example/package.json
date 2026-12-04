@@ -1,0 +1,19 @@
+{
+  "name": "lava89lib-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "smoke": "npm run build && node smoke.mjs"
+  },
+  "dependencies": {
+    "lava89lib": "0.1.0"
+  },
+  "devDependencies": {
+    "@noble/curves": "2.2.0",
+    "playwright": "1.65.0",
+    "vite": "8.3.8",
+    "ws": "8.23.0"
+  }
+}
