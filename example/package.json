@@ -8,7 +8,7 @@
     "smoke": "npm run build && node smoke.mjs"
   },
   "dependencies": {
-    "lava89lib": "0.1.0"
+    "lava89lib": "https://github.com/lkjsxc/lava89/releases/download/lava89lib-v0.2.0/lava89lib-0.2.0.tgz"
   },
   "devDependencies": {
     "@noble/curves": "2.2.0",

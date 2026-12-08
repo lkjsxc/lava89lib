@@ -7,15 +7,16 @@ default relay list, account system or private-key vault is required.
 
 - [npm package](https://www.npmjs.com/package/lava89lib)
 - [Releases](https://github.com/lkjsxc/lava89/releases?q=lava89lib)
-- [v0.1.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.1.0)
+- [v0.2.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.2.0)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
-- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/lib/README.md)
-- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/lib/index.d.ts)
+- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/CHANGELOG.md)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/index.d.ts)
 
 ## Install
 
 ```sh
-npm install lava89lib
+npm install https://github.com/lkjsxc/lava89/releases/download/lava89lib-v0.2.0/lava89lib-0.2.0.tgz
 ```
 
 Modern browsers with WebAssembly and dedicated module Workers are supported.
@@ -76,7 +77,7 @@ With Node.js 24 and npm installed, run from the repository root:
 ```
 
 Open the URL printed by Vite, enter a relay URL and click Read.
-The example uses the published npm version 0.1.0, not a workspace link.
+The example uses the pinned 0.2.0 GitHub release tarball.
 It reads only and never publishes. To test it against a disposable local
 relay with headless Chromium:
 
@@ -112,16 +113,16 @@ library build script and npm pack, not a separate implementation.
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
 of truth. The `source/` Git submodule is pinned to the commit tagged
-`lava89lib-v0.1.0`, corresponding to npm 0.1.0.
+`lava89lib-v0.2.0`, the source for the 0.2.0 tarball.
 
 | Upstream path | Responsibility |
 | --- | --- |
-| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/lib) | JavaScript API, types and package metadata |
-| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/engine/library-worker.js) | Dedicated Worker transport |
-| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
-| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-core) | Engine policy and storage |
-| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.1.0/crates/lava89-nips) | Protocol codecs and cryptography |
-| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.1.0/scripts/build-lava89lib.sh) | Upstream package builder |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/scripts/build-lava89lib.sh) | Upstream package builder |
 
 File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
 Changes to the library API or engine implementation belong upstream in
