@@ -1,0 +1,110 @@
+name: Publish lava89lib to npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact semver to publish from lkjsxc/lava89 release lava89lib-v<version> (e.g. 0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: lava89lib-npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - name: Resolve and validate release version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+          else
+            version="${REF_NAME#v}"
+          fi
+          case "$version" in
+            *[!0-9A-Za-z.-]*|'')
+              echo "Invalid version: $version" >&2
+              exit 1
+              ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=lava89lib-v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify signed release tarball from lkjsxc/lava89
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          gh release download "$RELEASE_TAG" \
+            --repo lkjsxc/lava89 \
+            --pattern "lava89lib-${VERSION}.tgz" \
+            --pattern "SHA256SUMS"
+          sha256sum -c SHA256SUMS
+          pkg_name=$(tar -xOzf "lava89lib-${VERSION}.tgz" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(String(d.name || ""));')
+          pkg_ver=$(tar -xOzf "lava89lib-${VERSION}.tgz" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(String(d.version || ""));')
+          if [ "$pkg_name" != "lava89lib" ] || [ "$pkg_ver" != "$VERSION" ]; then
+            echo "Package metadata mismatch: name=$pkg_name version=$pkg_ver expected=lava89lib@$VERSION" >&2
+            exit 1
+          fi
+
+      - name: Publish to npm via OIDC Trusted Publisher
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/release"
+          if npm view "lava89lib@${VERSION}" version >/dev/null 2>&1; then
+            echo "lava89lib@${VERSION} is already published on npm; refusing duplicate publish." >&2
+            exit 1
+          fi
+          npm publish "lava89lib-${VERSION}.tgz" --access public --provenance
+
+      - name: Verify live npm registry metadata and integrity
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/release"
+          expected_integrity="sha512-$(openssl dgst -sha512 -binary "lava89lib-${VERSION}.tgz" | openssl base64 -A)"
+          expected_shasum="$(sha1sum "lava89lib-${VERSION}.tgz" | awk '{print $1}')"
+          actual_json="$(npm view "lava89lib@${VERSION}" version dist --json)"
+          echo "$actual_json"
+          node -e '
+            const info = JSON.parse(process.argv[1]);
+            const ver = process.argv[2];
+            const integrity = process.argv[3];
+            const shasum = process.argv[4];
+            if (info.version !== ver) throw new Error(`version mismatch: ${info.version} !== ${ver}`);
+            if (info.dist?.integrity !== integrity) throw new Error(`integrity mismatch: ${info.dist?.integrity} !== ${integrity}`);
+            if (info.dist?.shasum !== shasum) throw new Error(`shasum mismatch: ${info.dist?.shasum} !== ${shasum}`);
+            console.log("VERIFIED_NPM_LIVE", ver, shasum);
+          ' "$actual_json" "$VERSION" "$expected_integrity" "$expected_shasum"
