@@ -7,115 +7,182 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Exact semver to publish from lkjsxc/lava89 release lava89lib-v<version> (e.g. 0.2.0)'
+        description: 'Exact stable version with a committed release descriptor (e.g. 0.2.0)'
         required: true
         type: string
 
 permissions:
-  id-token: write
   contents: read
 
 concurrency:
   group: lava89lib-npm-publish
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
-        run: |
-          npm install -g npm@latest
-          npm --version
-
-      - name: Resolve and validate release version
-        id: ver
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release ref, descriptor and upstream source tag
+        id: release
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_DELETED: ${{ github.event.deleted == true }}
+          RELEASE_REF: ${{ github.ref }}
+          REF_PROTECTED: ${{ github.ref_protected }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          set -eu
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            version="$INPUT_VERSION"
-          else
-            version="${REF_NAME#v}"
-          fi
-          case "$version" in
-            *[!0-9A-Za-z.-]*|'')
-              echo "Invalid version: $version" >&2
-              exit 1
+          set -euo pipefail
+          python3 scripts/verify-release.py resolve "$EVENT_NAME" "$RELEASE_REF" "$REF_PROTECTED" "$EVENT_DELETED" "$DEFAULT_BRANCH" "$INPUT_VERSION"
+
+      - name: Download and verify the pinned release tarball
+        env:
+          REPOSITORY: ${{ steps.release.outputs.repository }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          TARBALL: ${{ steps.release.outputs.tarball }}
+          VERSION: ${{ steps.release.outputs.version }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/verified-release"
+          curl -qfsSL --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+            --output "$RUNNER_TEMP/verified-release/$TARBALL" \
+            "https://github.com/$REPOSITORY/releases/download/$RELEASE_TAG/$TARBALL"
+          python3 scripts/verify-release.py archive "$RUNNER_TEMP/verified-release/$TARBALL" "$VERSION" "$SHA256"
+
+      - name: Upload the verified tarball
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lava89lib-${{ steps.release.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-release/${{ steps.release.outputs.tarball }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Require the verified artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]'
+
+      - name: Download the verified run artifact by ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: ${{ runner.temp }}/verified-release
+          digest-mismatch: error
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Publish exact tarball and reconcile registry metadata
+        working-directory: ${{ runner.temp }}/verified-release
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SHA256: ${{ needs.verify.outputs.sha256 }}
+          NPM_CONFIG_USERCONFIG: /dev/null
+          NPM_CONFIG_GLOBALCONFIG: /dev/null
+        run: |
+          set -euo pipefail
+          fail() { echo "$*" >&2; exit 1; }
+
+          stable='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          [[ "$VERSION" =~ $stable && "$SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "Invalid verified release outputs"
+          tarball="lava89lib-${VERSION}.tgz"
+          printf '%s  %s\n' "$SHA256" "$tarball" | sha256sum --check --strict
+          [[ "$(timeout 10s node --version)" == 'v24.24.0' ]] || fail "Expected Node.js v24.24.0"
+          [[ "$(timeout 10s npm --version)" == '11.21.3' ]] || fail "Expected bundled npm 11.21.3"
+
+          registry=https://registry.npmjs.org
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          shasum=$(sha1sum "$tarball")
+          shasum=${shasum%% *}
+          response=$(mktemp)
+          trap 'rm -f "$response"' EXIT
+
+          fetch_metadata() {
+            status=$(curl -q --silent --show-error --proto '=https' --connect-timeout 5 --max-time 10 \
+              --max-filesize 1048576 --header 'Cache-Control: no-cache' \
+              --output "$response" --write-out '%{http_code}' "$registry/lava89lib/$1")
+          }
+
+          complete_metadata() {
+            jq -es 'length == 1 and (.[0] | type == "object" and
+              (.version | type == "string") and
+              (.dist.integrity | test("^sha512-[A-Za-z0-9+/]{86}==$")) and
+              (.dist.shasum | test("^[0-9a-f]{40}$")))' "$response" >/dev/null 2>&1
+          }
+
+          verify_registry_bytes() {
+            jq -e --arg version "$VERSION" --arg integrity "$integrity" --arg shasum "$shasum" '
+              .version == $version and .dist.integrity == $integrity and .dist.shasum == $shasum
+            ' "$response" >/dev/null || fail "Registry version or bytes differ from verified lava89lib@$VERSION"
+            echo "Verified npm metadata for lava89lib@$VERSION ($shasum)"
+          }
+
+          fetch_metadata "$VERSION" || fail "Could not reach npm during preflight"
+          case "$status" in
+            200)
+              complete_metadata || fail "Incomplete npm metadata during preflight"
+              verify_registry_bytes
+              exit 0
               ;;
+            404) ;;
+            *) fail "Unexpected npm preflight HTTP $status" ;;
           esac
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=lava89lib-v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Download and verify signed release tarball from lkjsxc/lava89
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.ver.outputs.version }}
-          RELEASE_TAG: ${{ steps.ver.outputs.tag }}
-        run: |
-          set -eu
-          mkdir -p "$RUNNER_TEMP/release"
-          cd "$RUNNER_TEMP/release"
-          gh release download "$RELEASE_TAG" \
-            --repo lkjsxc/lava89 \
-            --pattern "lava89lib-${VERSION}.tgz" \
-            --pattern "SHA256SUMS"
-          sha256sum -c SHA256SUMS
-          pkg_name=$(tar -xOzf "lava89lib-${VERSION}.tgz" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(String(d.name || ""));')
-          pkg_ver=$(tar -xOzf "lava89lib-${VERSION}.tgz" package/package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); process.stdout.write(String(d.version || ""));')
-          if [ "$pkg_name" != "lava89lib" ] || [ "$pkg_ver" != "$VERSION" ]; then
-            echo "Package metadata mismatch: name=$pkg_name version=$pkg_ver expected=lava89lib@$VERSION" >&2
-            exit 1
+          # A recovery dispatch must not move the stable channel backwards.
+          fetch_metadata latest || fail "Could not resolve npm latest"
+          [[ "$status" == 200 ]] || fail "Unexpected npm latest HTTP $status"
+          latest=$(jq -ser 'select(length == 1) | .[0].version | strings' "$response")
+          [[ "$latest" =~ $stable ]] || fail "npm latest is not canonical stable SemVer"
+          newest=$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)
+          [[ "$VERSION" == "$newest" && "$VERSION" != "$latest" ]] || fail "Cannot advance npm latest from $latest to $VERSION"
+
+          if ! timeout --kill-after=5s 120s npm publish "$tarball" --access public --provenance \
+              --ignore-scripts --tag latest --registry=https://registry.npmjs.org/ --fetch-retries=0; then
+            echo "Publish returned an error. Checking whether npm accepted the verified tarball." >&2
           fi
 
-      - name: Publish to npm via OIDC Trusted Publisher
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/release"
-          if npm view "lava89lib@${VERSION}" version >/dev/null 2>&1; then
-            echo "lava89lib@${VERSION} is already published on npm; refusing duplicate publish." >&2
-            exit 1
-          fi
-          npm publish "lava89lib-${VERSION}.tgz" --access public --provenance
-
-      - name: Verify live npm registry metadata and integrity
-        env:
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
-          set -eu
-          cd "$RUNNER_TEMP/release"
-          expected_integrity="sha512-$(openssl dgst -sha512 -binary "lava89lib-${VERSION}.tgz" | openssl base64 -A)"
-          expected_shasum="$(sha1sum "lava89lib-${VERSION}.tgz" | awk '{print $1}')"
-          actual_json=""
-          for attempt in $(seq 1 15); do
-            if actual_json="$(npm view "lava89lib@${VERSION}" version dist --json 2>/dev/null)" && [ -n "$actual_json" ]; then
-              break
+          for attempt in {1..12}; do
+            if fetch_metadata "$VERSION"; then
+              case "$status" in
+                200)
+                  if complete_metadata; then
+                    verify_registry_bytes
+                    exit 0
+                  fi
+                  ;;
+                404|408|429|5[0-9][0-9]) ;;
+                *) fail "Unexpected npm reconciliation HTTP $status" ;;
+              esac
             fi
-            echo "Waiting for npm registry propagation (attempt ${attempt}/15)..." >&2
-            sleep 15
+            echo "Waiting for complete npm metadata (attempt $attempt/12)" >&2
+            if (( attempt < 12 )); then sleep 10; fi
           done
-          if [ -z "$actual_json" ]; then
-            echo "Timed out waiting for lava89lib@${VERSION} on npm registry after 15 attempts" >&2
-            exit 1
-          fi
-          echo "$actual_json"
-          node -e '
-            const info = JSON.parse(process.argv[1]);
-            const ver = process.argv[2];
-            const integrity = process.argv[3];
-            const shasum = process.argv[4];
-            if (info.version !== ver) throw new Error(`version mismatch: ${info.version} !== ${ver}`);
-            if (info.dist?.integrity !== integrity) throw new Error(`integrity mismatch: ${info.dist?.integrity} !== ${integrity}`);
-            if (info.dist?.shasum !== shasum) throw new Error(`shasum mismatch: ${info.dist?.shasum} !== ${shasum}`);
-            console.log("VERIFIED_NPM_LIVE", ver, shasum);
-          ' "$actual_json" "$VERSION" "$expected_integrity" "$expected_shasum"
+          fail "Could not verify lava89lib@$VERSION in npm after publish"
