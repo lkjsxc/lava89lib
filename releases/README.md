@@ -23,11 +23,27 @@ the facade workflow.
 
 Use the protected facade tag `v<version>` on the reviewed commit or dispatch
 the workflow from the protected default branch with the exact version. The
-publish job requires the GitHub environment `npm-publish` and the matching npm
-trusted publisher. Stable versions use `latest`. If the npm version already
-exists, the workflow succeeds only when the registry's version, SHA-512
-integrity and SHA-1 all match.
+read-only smoke job rechecks the descriptor SHA-256 on the original workflow
+artifact, then runs the locked example's browser smoke against that tarball
+with npm lifecycle scripts disabled during installation. Publish requires both
+verification and smoke to pass. It uses the same artifact and requires the
+GitHub environment `npm-publish` and the matching npm trusted publisher.
 
-Run the offline release checks with `python3 tests/test-release-workflow.py`.
-The tests use Python 3.11 or later with PyYAML, plus Bash, Git, Node.js, jq,
-OpenSSL and GNU coreutils. Registry requests and the publish command are mocked.
+The read-only reconciliation job confirms publication when npm's version,
+SHA-512 integrity and SHA-1 match, Sigstore verifies the provenance signature
+and GitHub certificate, and the signed subject and source match the tarball
+and reviewed facade commit. For a new publish, it also requires npm's `latest`
+dist-tag to point to the exact version. An existing publication can verify with
+the same or a newer `latest`, and the workflow leaves the tag untouched.
+Re-run the original tag or dispatch run to recover using its reviewed ref
+and commit. For the exact `0.2.0` descriptor digest, existing recovery verifies
+the recorded historical `main` publication at `bd3974ec1bb2f64e98d217950b72104193065489`.
+Reconciliation retries missing or transient registry data, and an ambiguous
+publish response takes the same read-only path. If reconciliation fails, check
+the existing registry state before any new release attempt.
+
+The `release-workflow-tests` job runs the offline release checks. Run them
+locally with `python3 tests/test-release-workflow.py -v`. The tests use Python
+3.11 or later with PyYAML, plus Bash, Git, Node.js, npm, jq, OpenSSL and GNU
+coreutils. Registry requests, Sigstore calls and the publish command are
+mocked. The smoke fixture uses a real offline npm install of a synthetic tarball.

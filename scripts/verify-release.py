@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate the facade release descriptor and the exact npm tarball it pins."""
 
+import base64
 import gzip
 import hashlib
 import json
@@ -130,6 +131,26 @@ def verify_package(metadata, version):
         require(field not in metadata, f"Unexpected package field: {field}")
 
 
+def pin_smoke_tarball(example, archive, version, digest):
+    verify_archive(archive, version, digest)
+    manifest_path = example / "package.json"
+    lock_path = example / "package-lock.json"
+    manifest = json.loads(manifest_path.read_text(), object_pairs_hook=json_object)
+    lock = json.loads(lock_path.read_text(), object_pairs_hook=json_object)
+    packages = lock["packages"]
+    pinned = manifest["dependencies"]["lava89lib"]
+    require(pinned == packages[""]["dependencies"]["lava89lib"]
+            == packages["node_modules/lava89lib"]["resolved"], "Example package and lock disagree")
+    with archive.open("rb") as stream:
+        encoded = base64.b64encode(hashlib.file_digest(stream, "sha512").digest()).decode("ascii")
+    local = f"file:{archive.resolve()}"
+    manifest["dependencies"]["lava89lib"] = local
+    packages[""]["dependencies"]["lava89lib"] = local
+    packages["node_modules/lava89lib"] = {"version": version, "resolved": local, "integrity": "sha512-" + encoded}
+    manifest_path.write_text(json.dumps(manifest) + "\n")
+    lock_path.write_text(json.dumps(lock) + "\n")
+
+
 if __name__ == "__main__":
     try:
         command, *args = sys.argv[1:]
@@ -141,7 +162,10 @@ if __name__ == "__main__":
         elif command == "archive":
             path, version, digest = args
             verify_archive(Path(path), version, digest)
+        elif command == "smoke-lock":
+            example, path, version, digest = args
+            pin_smoke_tarball(Path(example), Path(path), version, digest)
         else:
             raise ValueError(f"Unknown command: {command}")
-    except (ValueError, OSError, EOFError, subprocess.SubprocessError, tarfile.TarError) as error:
+    except (ValueError, KeyError, OSError, EOFError, subprocess.SubprocessError, tarfile.TarError) as error:
         sys.exit(str(error))

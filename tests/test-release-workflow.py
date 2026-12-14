@@ -4,6 +4,7 @@
 import base64
 import gzip
 import hashlib
+from importlib import import_module
 import io
 import json
 import os
@@ -11,9 +12,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -27,6 +30,10 @@ WORKFLOWS = {
     for name in ("ci.yml", "lava89lib-publish.yml")
 }
 PUBLISH = WORKFLOWS["lava89lib-publish.yml"]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+reconcile = import_module("reconcile-release")
+sys.path.pop(0)
 
 
 class WorkflowTests(unittest.TestCase):
@@ -43,13 +50,32 @@ class WorkflowTests(unittest.TestCase):
                         self.assertEqual(job.get("permissions", {}), {})
         publish = PUBLISH["jobs"]["publish"]
         self.assertEqual(publish["permissions"], {"contents": "read", "id-token": "write"})
-        self.assertEqual(publish["needs"], "verify")
+        self.assertEqual(publish["needs"], ["verify", "smoke"])
         self.assertEqual(publish["environment"], "npm-publish")
         self.assertNotIn("checkout", str(publish["steps"]))
-        download = next(step["with"] for step in publish["steps"]
-                        if step.get("uses", "").startswith("actions/download-artifact@"))
-        self.assertEqual(download["artifact-ids"], "${{ needs.verify.outputs.artifact_id }}")
-        self.assertEqual(download["digest-mismatch"], "error")
+
+    def test_release_jobs_require_verify_outputs_and_prior_success(self):
+        jobs = PUBLISH["jobs"]
+        self.assertEqual(jobs["smoke"]["needs"], "verify")
+        self.assertEqual(jobs["reconcile"]["needs"], ["verify", "publish"])
+        self.assertNotIn("outputs", jobs["smoke"])
+        for name in ("smoke", "publish", "reconcile"):
+            with self.subTest(job=name):
+                job = jobs[name]
+                self.assertNotIn("if", job)
+                self.assertFalse(any("if" in step or "continue-on-error" in step for step in job["steps"]))
+                download = next(step["with"] for step in job["steps"]
+                                if step.get("uses", "").startswith("actions/download-artifact@"))
+                self.assertEqual(download["artifact-ids"], "${{ needs.verify.outputs.artifact_id }}")
+                self.assertEqual(download["digest-mismatch"], "error")
+                env = job["steps"][-1]["env"]
+                self.assertEqual(env["SHA256"], "${{ needs.verify.outputs.sha256 }}")
+                self.assertNotEqual(env["NPM_CONFIG_USERCONFIG"], env["NPM_CONFIG_GLOBALCONFIG"])
+        self.assertEqual(jobs["reconcile"]["steps"][-1]["env"]["DISPOSITION"],
+                         "${{ needs.publish.outputs.disposition }}")
+        self.assertNotIn("npm publish", str(jobs["reconcile"]))
+        checks = WORKFLOWS["ci.yml"]["jobs"]["release-workflow-tests"]["steps"]
+        self.assertIn("python3 tests/test-release-workflow.py -v", checks[-1]["run"])
 
     def test_ci_pins_wasm_and_smokes_the_build_version(self):
         steps = WORKFLOWS["ci.yml"]["jobs"]["build-and-smoke"]["steps"]
@@ -156,7 +182,7 @@ fi
                 self.assertIn({"commit": "gitlink", "sha256": "SHA-256"}.get(field, field), result.stderr)
         self.assertIn("Upstream release tag", self.resolve(tag_sha="3" * 40).stderr)
 
-    def verify_tarball(self, *, extra=None, link_type=None, metadata=None, omit=None, expected=None):
+    def verify_tarball(self, *, extra=None, link_type=None, metadata=None, omit=None, expected=None, index=None):
         path = self.work / "lava89lib-0.2.0.tgz"
         files = (
             "CHANGELOG.md", "LICENSE", "NOTICE", "README.md", "THIRD_PARTY_NOTICES.txt",
@@ -169,7 +195,12 @@ fi
             for name in files:
                 if name == omit:
                     continue
-                data = json.dumps(manifest).encode() if name == "package.json" else b"fixture"
+                if name == "package.json":
+                    data = json.dumps(manifest).encode()
+                elif name == "index.js" and index is not None:
+                    data = index
+                else:
+                    data = b"fixture"
                 member = tarfile.TarInfo(f"package/{name}")
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))
@@ -206,16 +237,51 @@ fi
             with self.subTest(field=field, value=value):
                 self.assertNotEqual(self.verify_tarball(metadata={field: value}).returncode, 0)
 
+    def test_smoke_installs_the_candidate_and_failed_contract_fails_the_step(self):
+        real_node = shutil.which("node")
+        example = self.work / "example"
+        example.mkdir()
+        manifest = {"name": "example", "dependencies": {"lava89lib": "https://example.invalid/old.tgz"},
+                    "scripts": {"smoke": "node -e 'if (require(\"lava89lib\") !== 42) process.exit(7)'"}}
+        (example / "package.json").write_text(json.dumps(manifest))
+        (example / "package-lock.json").write_text(json.dumps({
+            "name": "example", "lockfileVersion": 3, "packages": {
+                "": {"name": "example", "dependencies": manifest["dependencies"]},
+                "node_modules/lava89lib": {"version": "0.1.0", "resolved": "https://example.invalid/old.tgz"},
+            },
+        }))
+        staged = self.work / "verified-release"
+        staged.mkdir()
+        (self.work / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+        self.mock("node", '#!/bin/sh\n[ "$1" != node_modules/playwright/cli.js ] || exit 0\nexec "$REAL_NODE" "$@"\n')
+        script = PUBLISH["jobs"]["smoke"]["steps"][-1]["run"]
+        for index, expected in ((b"module.exports = 42", 0), (b"module.exports = 0", 7)):
+            with self.subTest(index=index):
+                self.assertEqual(self.verify_tarball(index=index).returncode, 0)
+                archive = staged / f"lava89lib-{VERSION}.tgz"
+                (self.work / archive.name).replace(archive)
+                result = subprocess.run(["bash", "-c", script], cwd=self.work, capture_output=True, text=True,
+                                        env=self.env | {
+                                            "RUNNER_TEMP": str(self.work), "REAL_NODE": real_node,
+                                            "VERSION": VERSION, "SHA256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                                            "NPM_CONFIG_OFFLINE": "true", "NPM_CONFIG_IGNORE_SCRIPTS": "true",
+                                            "NPM_CONFIG_USERCONFIG": "/dev/null",
+                                            "NPM_CONFIG_GLOBALCONFIG": str(self.work / "empty-global.npmrc"),
+                                            "NPM_CONFIG_CACHE": str(self.work / "npm-cache"),
+                                        }, timeout=15)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
     def publish(self, responses, *, publish_code=0, sha256=None, npm_version="11.21.3"):
         # The shell step is run with a synthetic payload, no real registry or npm calls.
         payload = b"verified tarball fixture"
         (self.work / "lava89lib-0.2.0.tgz").write_bytes(payload)
         calls = self.work / "publish-args"
         calls.unlink(missing_ok=True)
+        output = self.work / "github-output"
+        output.unlink(missing_ok=True)
         registry = self.work / "responses.json"
         registry.write_text(json.dumps(responses))
         self.mock("node", "#!/bin/sh\nprintf 'v24.24.0\\n'\n")
-        self.mock("sleep", "#!/bin/sh\nexit 0\n")
         self.mock("npm", """#!/bin/sh
 case "$1" in
     --version) printf '%s\\n' "$MOCK_NPM_VERSION" ;;
@@ -246,6 +312,7 @@ print(status, end="")
                                     "VERSION": VERSION, "SHA256": sha256 or hashlib.sha256(payload).hexdigest(),
                                     "RESPONSES": str(registry), "PUBLISH_ARGS": str(calls),
                                     "PUBLISH_CODE": str(publish_code), "MOCK_NPM_VERSION": npm_version,
+                                    "GITHUB_OUTPUT": str(output),
                                 }, timeout=10)
         return result, calls.read_text().splitlines() if calls.exists() else []
 
@@ -261,6 +328,7 @@ print(status, end="")
         result, calls = self.publish([[VERSION, 200, self.matched()]])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, [])
+        self.assertEqual((self.work / "github-output").read_text(), "disposition=existing\n")
         for field, value in (("version", "0.2.1"), ("shasum", "0" * 40),
                              ("integrity", "sha512-" + "A" * 86 + "==")):
             with self.subTest(field=field):
@@ -285,29 +353,123 @@ print(status, end="")
             self.assertIn("Cannot advance npm latest", result.stderr)
             self.assertEqual(calls, [])
 
-    def test_confirmed_404_and_lost_publish_response_reconcile(self):
+    def test_confirmed_404_and_lost_publish_response_require_reconciliation(self):
         result, calls = self.publish(
-            [[VERSION, 404, {}], ["latest", 200, {"version": "0.1.0"}], [VERSION, None, {}],
-             [VERSION, 404, {}], [VERSION, 200, {"version": VERSION}], [VERSION, 200, self.matched()]],
-            publish_code=1,
+            [[VERSION, 404, {}], ["latest", 200, {"version": "0.1.0"}]], publish_code=1,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Publish returned an error", result.stderr)
+        self.assertEqual((self.work / "github-output").read_text(), "disposition=attempted\n")
         self.assertEqual(calls, ["publish", "lava89lib-0.2.0.tgz", "--access", "public", "--provenance",
                                  "--ignore-scripts", "--tag", "latest", "--registry=https://registry.npmjs.org/",
                                  "--fetch-retries=0"])
 
-    def test_reconciliation_exhausts_and_rejects_digest_or_tool_mismatch(self):
-        result, calls = self.publish(
-            [[VERSION, 404, {}], ["latest", 200, {"version": "0.1.0"}]] + [[VERSION, 404, {}]] * 12
-        )
-        self.assertIn("Could not verify", result.stderr)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue(calls)
+    def test_publish_rejects_digest_or_tool_mismatch(self):
         for options in ({"sha256": "0" * 64}, {"npm_version": "11.5.0"}):
             result, calls = self.publish([], **options)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(calls, [])
+
+    def reconcile(self, *, latest=VERSION, disposition="attempted", provenance=None, identity_code=0,
+                  historical=False, wrong_subject=False, wrong_source=False, digest_mismatch=False):
+        self.assertEqual(self.verify_tarball().returncode, 0)
+        archive = self.work / f"lava89lib-{VERSION}.tgz"
+        payload = archive.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        sha512 = hashlib.sha512(payload)
+        metadata = {"version": VERSION, "dist": {
+            "integrity": "sha512-" + base64.b64encode(sha512.digest()).decode(),
+            "shasum": "0" * 40 if digest_mismatch else hashlib.sha1(payload).hexdigest(),
+        }}
+        current_ref = f"refs/tags/v{VERSION}"
+        historical_ref, historical_commit = "refs/heads/main", "2" * 40
+        ref, commit = (historical_ref, historical_commit) if historical else (current_ref, COMMIT)
+        definition = {
+            "externalParameters": {"workflow": {
+                "repository": reconcile.REPOSITORY, "path": reconcile.WORKFLOW, "ref": ref,
+            }},
+            "resolvedDependencies": [{
+                "uri": f"git+{reconcile.REPOSITORY}@{ref}", "digest": {"gitCommit": "0" * 40 if wrong_source else commit},
+            }],
+        }
+        statement = {
+            "_type": "https://in-toto.io/Statement/v1", "predicateType": reconcile.PROVENANCE,
+            "subject": [{"name": f"pkg:npm/lava89lib@{VERSION}",
+                         "digest": {"sha512": "0" * 128 if wrong_subject else sha512.hexdigest()}}],
+            "predicate": {"buildDefinition": definition},
+        }
+        bundle = {"dsseEnvelope": {"payloadType": "application/vnd.in-toto+json",
+                                   "payload": base64.b64encode(json.dumps(statement).encode()).decode()}}
+        present = {"attestations": [{"predicateType": reconcile.PROVENANCE, "bundle": bundle}]}
+        if provenance == "missing":
+            responses = [{}] * 12
+        elif provenance == "delayed":
+            responses = [reconcile.Pending("npm temporarily unavailable"), {}, present]
+        else:
+            responses = [present]
+
+        def fetch(path, _response):
+            if path == f"/lava89lib/{VERSION}":
+                return metadata
+            if path == f"/-/npm/v1/attestations/lava89lib@{VERSION}":
+                response = responses.pop(0)
+                if isinstance(response, Exception):
+                    raise response
+                return response
+            self.assertEqual(path, "/-/package/lava89lib/dist-tags")
+            return {"latest": latest}
+
+        with (patch.object(reconcile, "fetch_json", side_effect=fetch),
+              patch.object(reconcile, "sleep") as delay,
+              patch.object(reconcile, "HISTORICAL",
+                           (VERSION, digest, historical_ref, historical_commit) if historical else reconcile.HISTORICAL),
+              patch.object(reconcile.subprocess, "run", return_value=subprocess.CompletedProcess([], identity_code)) as node,
+              patch("sys.stdout", new_callable=io.StringIO) as stdout,
+              patch("sys.stderr", new_callable=io.StringIO)):
+            try:
+                reconcile.reconcile(archive, VERSION, digest, disposition, current_ref, COMMIT)
+            except ValueError as error:
+                return str(error), delay.call_count, node.call_count
+            args = node.call_args.args[0]
+            self.assertEqual(args[-2:], [f"{reconcile.REPOSITORY}/{reconcile.WORKFLOW}@{ref}", commit])
+            self.assertIn("createVerifier", node.call_args.kwargs["input"])
+            return stdout.getvalue(), delay.call_count, node.call_count
+
+    def test_reconciliation_requires_provenance_even_when_hashes_match(self):
+        for disposition in ("attempted", "existing"):
+            with self.subTest(disposition=disposition):
+                message, retries, verifications = self.reconcile(disposition=disposition, provenance="missing")
+                self.assertIn("Could not verify publication completion", message)
+                self.assertEqual((retries, verifications), (11, 0))
+        for options, expected in (
+            ({"identity_code": 1}, "signature or certificate identity"),
+            ({"wrong_subject": True}, "subject differs"),
+            ({"wrong_source": True}, "source differs"),
+            ({"digest_mismatch": True}, "version or bytes differ"),
+        ):
+            with self.subTest(options=options):
+                message, retries, _ = self.reconcile(**options)
+                self.assertIn(expected, message)
+                self.assertEqual(retries, 0)
+
+    def test_reconciliation_waits_for_provenance_and_requires_latest_for_new_publish(self):
+        message, retries, verifications = self.reconcile(provenance="delayed")
+        self.assertIn("Publication verified", message)
+        self.assertEqual((retries, verifications), (2, 1))
+        message, retries, verifications = self.reconcile(latest="0.1.0")
+        self.assertIn("Could not verify publication completion", message)
+        self.assertEqual((retries, verifications), (11, 1))
+        message, retries, _ = self.reconcile(latest="0.10.0")
+        self.assertIn("latest points to newer 0.10.0", message)
+        self.assertEqual(retries, 0)
+
+    def test_existing_historical_recovery_accepts_newer_latest_after_verification(self):
+        message, retries, verifications = self.reconcile(disposition="existing", historical=True, latest="0.10.0")
+        self.assertIn("Existing publication verified", message)
+        self.assertIn("latest is 0.10.0", message)
+        self.assertEqual((retries, verifications), (0, 1))
+        message, _, _ = self.reconcile(disposition="existing", historical=True, identity_code=1)
+        self.assertIn("signature or certificate identity", message)
 
 
 if __name__ == "__main__":
