@@ -5,18 +5,26 @@ A browser-only Nostr client library using the Rust/WebAssembly engine from
 Worker, relay connections and a bounded, verified event cache. No backend,
 default relay list, account system or private-key vault is required.
 
+In a controlled Chromium run against a local relay in
+[Nostr Benchmarks](https://github.com/lkjsxc/nostr-benchmarks/tree/main/results/2026-12-04/expanded-npm-0.1.0),
+the published lava89lib 0.1.0 had the lowest median time among ten
+configurations for receiving and verifying 2,000 events in bulk. Across
+seven passing samples per configuration, it took 425.3 ms (4,703 events/s),
+compared with 641.0 ms for nostr-tools with Wasm and 654.1 ms for Snort with
+Wasm.
+
 - [npm package](https://www.npmjs.com/package/lava89lib)
 - [Releases](https://github.com/lkjsxc/lava89/releases?q=lava89lib)
-- [v0.2.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.2.0)
+- [v0.2.1 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.2.1)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
-- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/CHANGELOG.md)
-- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/README.md)
-- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/lib/index.d.ts)
+- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/CHANGELOG.md)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/index.d.ts)
 
 ## Install
 
 ```sh
-npm install https://github.com/lkjsxc/lava89/releases/download/lava89lib-v0.2.0/lava89lib-0.2.0.tgz
+npm install lava89lib
 ```
 
 Modern browsers with WebAssembly and dedicated module Workers are supported.
@@ -113,16 +121,16 @@ library build script and npm pack, not a separate implementation.
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
 of truth. The `source/` Git submodule is pinned to the commit tagged
-`lava89lib-v0.2.0`, the source for the 0.2.0 tarball.
+`lava89lib-v0.2.1`, the source for the 0.2.1 tarball.
 
 | Upstream path | Responsibility |
 | --- | --- |
-| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/lib) | JavaScript API, types and package metadata |
-| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/engine/library-worker.js) | Dedicated Worker transport |
-| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
-| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-core) | Engine policy and storage |
-| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.0/crates/lava89-nips) | Protocol codecs and cryptography |
-| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.0/scripts/build-lava89lib.sh) | Upstream package builder |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/scripts/build-lava89lib.sh) | Upstream package builder |
 
 File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
 Changes to the library API or engine implementation belong upstream in
