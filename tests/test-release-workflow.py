@@ -391,6 +391,7 @@ print(status, end="")
             self.assertEqual(calls, [])
 
     def reconcile(self, *, latest=VERSION, disposition="attempted", provenance=None, identity_code=0,
+                  visible_at=0, final_drift=0,
                   historical=False, wrong_subject=False, wrong_source=False, digest_mismatch=False):
         self.assertEqual(self.verify_tarball().returncode, 0)
         archive = self.work / f"lava89lib-{VERSION}.tgz"
@@ -421,17 +422,27 @@ print(status, end="")
         bundle = {"dsseEnvelope": {"payloadType": "application/vnd.in-toto+json",
                                    "payload": base64.b64encode(json.dumps(statement).encode()).decode()}}
         present = {"attestations": [{"predicateType": reconcile.PROVENANCE, "bundle": bundle}]}
-        if provenance == "missing":
-            responses = [{}] * 12
-        elif provenance == "delayed":
+        if provenance == "delayed":
             responses = [reconcile.Pending("npm temporarily unavailable"), {}, present]
         else:
             responses = [present]
+
+        elapsed = 0
+
+        def sleep(seconds):
+            nonlocal elapsed
+            self.assertGreater(seconds, 0)
+            self.assertLessEqual(seconds, 30)
+            elapsed += seconds
+            if elapsed >= 600:
+                elapsed += final_drift
 
         def fetch(path, _response):
             if path == f"/lava89lib/{VERSION}":
                 return metadata
             if path == f"/-/npm/v1/attestations/lava89lib@{VERSION}":
+                if provenance == "missing" or elapsed < visible_at:
+                    return {}
                 response = responses.pop(0)
                 if isinstance(response, Exception):
                     raise response
@@ -440,7 +451,8 @@ print(status, end="")
             return {"latest": latest}
 
         with (patch.object(reconcile, "fetch_json", side_effect=fetch),
-              patch.object(reconcile, "sleep") as delay,
+              patch.object(reconcile, "monotonic", new=lambda: elapsed),
+              patch.object(reconcile, "sleep", side_effect=sleep) as delay,
               patch.object(reconcile, "HISTORICAL",
                            (VERSION, digest, historical_ref, historical_commit) if historical else reconcile.HISTORICAL),
               patch.object(reconcile.subprocess, "run", return_value=subprocess.CompletedProcess([], identity_code)) as node,
@@ -455,12 +467,20 @@ print(status, end="")
             self.assertIn("createVerifier", node.call_args.kwargs["input"])
             return stdout.getvalue(), delay.call_count, node.call_count
 
+    def test_reconciliation_allows_a_late_final_poll_only_with_time_to_verify(self):
+        message, retries, verifications = self.reconcile(visible_at=600, final_drift=0.005)
+        self.assertIn("Publication verified", message)
+        self.assertEqual((retries, verifications), (21, 1))
+        message, retries, verifications = self.reconcile(visible_at=600, final_drift=10)
+        self.assertIn("Could not verify publication completion", message)
+        self.assertEqual((retries, verifications), (21, 0))
+
     def test_reconciliation_requires_provenance_even_when_hashes_match(self):
         for disposition in ("attempted", "existing"):
             with self.subTest(disposition=disposition):
                 message, retries, verifications = self.reconcile(disposition=disposition, provenance="missing")
                 self.assertIn("Could not verify publication completion", message)
-                self.assertEqual((retries, verifications), (11, 0))
+                self.assertEqual((retries, verifications), (21, 0))
         for options, expected in (
             ({"identity_code": 1}, "signature or certificate identity"),
             ({"wrong_subject": True}, "subject differs"),
@@ -478,7 +498,7 @@ print(status, end="")
         self.assertEqual((retries, verifications), (2, 1))
         message, retries, verifications = self.reconcile(latest="0.1.0")
         self.assertIn("Could not verify publication completion", message)
-        self.assertEqual((retries, verifications), (11, 1))
+        self.assertEqual((retries, verifications), (21, 1))
         message, retries, _ = self.reconcile(latest="0.10.0")
         self.assertIn("latest points to newer 0.10.0", message)
         self.assertEqual(retries, 0)
