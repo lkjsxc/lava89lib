@@ -5,7 +5,7 @@
   "scripts": {
     "start": "vite --host 127.0.0.1",
     "build": "vite build",
-    "smoke": "npm run build && node smoke.mjs"
+    "smoke": "node check-tiles.mjs && npm run build && node smoke.mjs"
   },
   "dependencies": {
     "lava89lib": "https://github.com/lkjsxc/lava89/releases/download/lava89lib-v0.2.0/lava89lib-0.2.0.tgz"

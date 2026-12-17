@@ -15,11 +15,11 @@ Wasm.
 
 - [npm package](https://www.npmjs.com/package/lava89lib)
 - [Releases](https://github.com/lkjsxc/lava89/releases?q=lava89lib)
-- [v0.2.1 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.2.1)
+- [v0.3.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.3.0)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
-- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/CHANGELOG.md)
-- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/README.md)
-- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/lib/index.d.ts)
+- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/CHANGELOG.md)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/index.d.ts)
 
 ## Install
 
@@ -31,6 +31,21 @@ Modern browsers with WebAssembly and dedicated module Workers are supported.
 Named persistent storage additionally requires IndexedDB and Web Locks.
 This is a browser library, not a Node.js or SSR client. For Vite, exclude
 `lava89lib` from `optimizeDeps` so Worker assets resolve correctly.
+
+## Tiles
+
+Use the layout helpers on their own with a separate import. This path loads
+only the tiles modules and includes TypeScript declarations.
+
+```js
+import { pane, split } from 'lava89lib/tiles';
+
+const layout = split('row', [pane(['home']), pane(['inbox'])]);
+```
+
+The ESM files and declarations come from the
+[lava89-tiles 0.1.0 archive](https://github.com/lkjsxc/lava89/releases/tag/lava89-tiles-v0.1.0).
+Importing this subpath does not load the Nostr client, Worker or WebAssembly.
 
 ## Usage
 
@@ -101,7 +116,7 @@ system libraries are missing.
 
 ## Build from source
 
-Requires Git, Node.js 24, npm, Rustup and wasm-bindgen-cli 0.2.122.
+Requires Git, Node.js 24, npm, Rustup and wasm-bindgen-cli 0.3.022.
 Install the Rust toolchain specified by the submodule, including its
 WebAssembly target, and the matching wasm-bindgen CLI:
 
@@ -109,28 +124,30 @@ WebAssembly target, and the matching wasm-bindgen CLI:
 git clone --recursive https://github.com/lkjsxc/lava89lib.git
 cd lava89lib
 (cd source && rustup toolchain install --profile minimal --no-self-update)
-(cd source && cargo install --locked wasm-bindgen-cli --version 0.2.122)
+(cd source && cargo install --locked wasm-bindgen-cli --version 0.3.022)
 ./scripts/build.sh
 ```
 
 The tarball appears in `dist/`. If wasm-bindgen is installed outside PATH,
 set `LKJSTR_WASM_BINDGEN` to its executable path. The build uses the upstream
-library build script and npm pack, not a separate implementation.
+library build script and npm pack. The builder downloads the pinned tiles
+archive and checks its SHA-256 before extracting it. To reuse a local copy,
+set `LAVA89_TILES_TARBALL` to its absolute path. The same digest check applies.
 
 ## Source and contributions
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
 of truth. The `source/` Git submodule is pinned to the commit tagged
-`lava89lib-v0.2.1`, the source for the 0.2.1 tarball.
+`lava89lib-v0.3.0`, the source for the 0.3.0 tarball.
 
 | Upstream path | Responsibility |
 | --- | --- |
-| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/lib) | JavaScript API, types and package metadata |
-| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/engine/library-worker.js) | Dedicated Worker transport |
-| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-engine-worker) | Rust/Wasm Worker |
-| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-core) | Engine policy and storage |
-| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.2.1/crates/lava89-nips) | Protocol codecs and cryptography |
-| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.2.1/scripts/build-lava89lib.sh) | Upstream package builder |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.3.0/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.3.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.3.0/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.3.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.3.0/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/scripts/build-lava89lib.sh) | Upstream package builder |
 
 File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
 Changes to the library API or engine implementation belong upstream in

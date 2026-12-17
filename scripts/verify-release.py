@@ -21,6 +21,13 @@ PACKAGE_FILES = {
     "lava89_engine.js", "lava89_engine_bg.wasm", "package.json", "worker.js",
 }
 
+PRE_TILES = {"0.2.0", "0.2.1"}
+TILES_FILES = {"tiles/LICENSE", "tiles/NOTICE"} | {
+    f"tiles/{module}.{suffix}"
+    for module in ("index", "geometry", "layout", "layout-edge", "layout-parse", "layout-presentation", "resize")
+    for suffix in ("js", "d.ts")
+}
+
 
 def require(condition, message):
     if not condition:
@@ -93,12 +100,13 @@ def verify_archive(archive, version, expected_digest):
 
     # List members without extracting files. Require a single archive of ordinary
     # files with no extended headers, aliases, duplicate paths or hidden members.
+    expected = PACKAGE_FILES if version in PRE_TILES else PACKAGE_FILES | TILES_FILES
     seen = set()
     end = 0
     with gzip.open(archive, "rb") as contents, tarfile.open(fileobj=contents, mode="r:") as package:
         for member in package:
             filename = member.name.removeprefix("package/")
-            require(member.name == f"package/{filename}" and filename in PACKAGE_FILES,
+            require(member.name == f"package/{filename}" and filename in expected,
                     f"Unexpected tarball entry: {member.name!r}")
             require(member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and member.size > 0,
                     f"Expected a nonempty regular file: {member.name!r}")
@@ -111,7 +119,7 @@ def verify_archive(archive, version, expected_digest):
                 require(member.size <= 65536, "package.json exceeds 64 KiB")
                 metadata = json.load(package.extractfile(member), object_pairs_hook=json_object)
                 verify_package(metadata, version)
-        require(seen == PACKAGE_FILES, f"Missing tarball entries: {sorted(PACKAGE_FILES - seen)}")
+        require(seen == expected, f"Missing tarball entries: {sorted(expected - seen)}")
         contents.seek(end)
         padding = contents.read(65537)
         require(1024 <= len(padding) <= 65536 and len(padding) % 512 == 0 and not any(padding),
@@ -122,6 +130,14 @@ def verify_package(metadata, version):
     require(isinstance(metadata, dict) and metadata.get("name") == "lava89lib"
             and metadata.get("version") == version and metadata.get("repository") == PACKAGE_REPOSITORY,
             "Package name, version or repository does not match the release")
+    if version not in PRE_TILES:
+        require(metadata.get("exports") == {
+            ".": {"types": "./index.d.ts", "import": "./index.js"},
+            "./tiles": {"types": "./tiles/index.d.ts", "import": "./tiles/index.js"},
+            "./worker.js": "./worker.js",
+            "./lava89_engine.js": "./lava89_engine.js",
+            "./lava89_engine_bg.wasm": "./lava89_engine_bg.wasm",
+        }, "Unexpected lava89lib package exports")
     scripts = metadata.get("scripts", {})
     require(isinstance(scripts, dict) and scripts.keys() <= {"build"}, "Unexpected package scripts")
     require(metadata.get("publishConfig", {"access": "public"}) == {"access": "public"}
