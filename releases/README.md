@@ -29,6 +29,14 @@ with npm lifecycle scripts disabled during installation. Publish requires both
 verification and smoke to pass. It uses the same artifact and requires the
 GitHub environment `npm-publish` and the matching npm trusted publisher.
 
+The 0.3.0 producer packages the existing
+[lava89-tiles 0.1.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89-tiles-v0.1.0).
+For a packaging-only release, compare every shipped tile module, declaration,
+LICENSE and NOTICE with that archive. Compare the client and engine assets
+with the previous npm tarball. The smoke test loads the tiles subpath in
+isolation before exercising the client. The 0.2.0 and 0.2.1 descriptors
+retain their original archive file list.
+
 The read-only reconciliation job confirms publication when npm's version,
 SHA-512 integrity and SHA-1 match, Sigstore verifies the provenance signature
 and GitHub certificate, and the signed subject and source match the tarball

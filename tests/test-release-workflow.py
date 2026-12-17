@@ -182,14 +182,26 @@ fi
                 self.assertIn({"commit": "gitlink", "sha256": "SHA-256"}.get(field, field), result.stderr)
         self.assertIn("Upstream release tag", self.resolve(tag_sha="3" * 40).stderr)
 
-    def verify_tarball(self, *, extra=None, link_type=None, metadata=None, omit=None, expected=None, index=None):
-        path = self.work / "lava89lib-0.2.0.tgz"
+    def verify_tarball(self, *, extra=None, link_type=None, metadata=None, omit=None, expected=None, index=None, version=VERSION):
+        path = self.work / f"lava89lib-{version}.tgz"
         files = (
             "CHANGELOG.md", "LICENSE", "NOTICE", "README.md", "THIRD_PARTY_NOTICES.txt",
             "example/index.html", "example/main.js", "index.d.ts", "index.js",
             "lava89_engine.js", "lava89_engine_bg.wasm", "package.json", "worker.js",
         )
-        manifest = {"name": "lava89lib", "version": VERSION, "repository": REPOSITORY} | (metadata or {})
+        manifest = {"name": "lava89lib", "version": version, "repository": REPOSITORY}
+        if version == "0.3.0":
+            files += ("tiles/LICENSE", "tiles/NOTICE") + tuple(
+                f"tiles/{name}.{ext}" for name in
+                ("index", "layout", "geometry", "layout-parse", "layout-presentation", "layout-edge", "resize")
+                for ext in ("js", "d.ts")
+            )
+            manifest["exports"] = {
+                ".": {"types": "./index.d.ts", "import": "./index.js"},
+                "./tiles": {"types": "./tiles/index.d.ts", "import": "./tiles/index.js"},
+                **{"./" + name: "./" + name for name in ("worker.js", "lava89_engine.js", "lava89_engine_bg.wasm")},
+            }
+        manifest.update(metadata or {})
         with (gzip.GzipFile(path, "wb", mtime=0) as compressed,
               tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as archive):
             for name in files:
@@ -213,7 +225,7 @@ fi
                     member.size = 7
                 archive.addfile(member, io.BytesIO(b"fixture"))
         return subprocess.run(
-            ["python3", VERIFY, "archive", path, VERSION, expected or hashlib.sha256(path.read_bytes()).hexdigest()],
+            ["python3", VERIFY, "archive", path, version, expected or hashlib.sha256(path.read_bytes()).hexdigest()],
             capture_output=True, text=True,
         )
 
@@ -226,6 +238,14 @@ fi
             self.assertIn("Unexpected tarball entry", self.verify_tarball(extra=path).stderr)
         for link_type in (tarfile.SYMTYPE, tarfile.LNKTYPE):
             self.assertIn("regular file", self.verify_tarball(extra="package/index.js", link_type=link_type).stderr)
+
+    def test_tiles_package_contract(self):
+        self.assertEqual(self.verify_tarball(version="0.2.1").returncode, 0)
+        self.assertEqual(self.verify_tarball(version="0.3.0").returncode, 0)
+        for member in ("tiles/LICENSE", "tiles/NOTICE", "tiles/index.d.ts", "tiles/geometry.js"):
+            self.assertIn("Missing tarball entries", self.verify_tarball(version="0.3.0", omit=member).stderr)
+        self.assertIn("package exports", self.verify_tarball(version="0.3.0", metadata={"exports": {}}).stderr)
+        self.assertIn("Unexpected tarball entry", self.verify_tarball(extra="package/tiles/index.js").stderr)
 
     def test_rejects_lifecycle_and_manifest_mismatches(self):
         for field, value in (
