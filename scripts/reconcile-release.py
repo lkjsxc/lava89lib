@@ -11,9 +11,16 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from time import sleep
+from time import monotonic, sleep
 
 verify_release = import_module("verify-release")
+
+# The 12-minute step also runs two 10-second version checks. Leave 30 seconds
+# for overhead and budget one complete uncached check before starting a poll.
+CHECK_BUDGET = 670
+FETCH_TIMEOUT = 12
+PROVENANCE_TIMEOUT = 25
+POLL_RESERVE = 3 * FETCH_TIMEOUT + PROVENANCE_TIMEOUT
 
 REGISTRY = "https://registry.npmjs.org"
 PROVENANCE = "https://slsa.dev/provenance/v1"
@@ -64,7 +71,7 @@ def fetch_json(path, response):
             "curl", "-q", "--silent", "--show-error", "--proto", "=https", "--connect-timeout", "5",
             "--max-time", "10", "--max-filesize", "1048576", "--header", "Cache-Control: no-cache",
             "--output", response, "--write-out", "%{http_code}", REGISTRY + path,
-        ], stdout=subprocess.PIPE, text=True, timeout=12)
+        ], stdout=subprocess.PIPE, text=True, timeout=FETCH_TIMEOUT)
     except subprocess.TimeoutExpired as error:
         raise Pending(f"Timed out reading {path}") from error
     status = result.stdout
@@ -110,7 +117,7 @@ def verify_provenance(doc, bundle_path, version, sha512, ref, commit):
     try:
         result = subprocess.run([
             "node", "-", npm_root / "node_modules/sigstore", bundle_path, f"{REPOSITORY}/{WORKFLOW}@{ref}", commit,
-        ], input=VERIFY_BUNDLE, text=True, timeout=25)
+        ], input=VERIFY_BUNDLE, text=True, timeout=PROVENANCE_TIMEOUT)
     except subprocess.TimeoutExpired as error:
         raise Pending("Timed out verifying npm provenance") from error
     if result.returncode == 75:
@@ -144,6 +151,7 @@ def verify_latest(tags, version, disposition):
 
 
 def reconcile(archive, version, digest, disposition, ref, commit):
+    started = monotonic()
     verify_release.require(disposition in ("attempted", "existing"), "Missing publish disposition")
     verify_release.require(re.fullmatch(verify_release.VERSION, version)
                            and re.fullmatch(r"[0-9a-f]{40}", commit), "Invalid release identity")
@@ -160,7 +168,14 @@ def reconcile(archive, version, digest, disposition, ref, commit):
         response = Path(temp) / "npm.json"
         bundle_path = Path(temp) / "provenance.json"
         provenance_verified = False
-        for attempt in range(1, 13):
+        # Aim for a final observation at ten minutes. A slightly late wake
+        # is fine only if the full check still fits the budget.
+        deadline = started + 600
+        last_start = started + CHECK_BUDGET - POLL_RESERVE
+        max_attempts = 22
+        for attempt in range(1, max_attempts + 1):
+            if monotonic() > last_start:
+                break
             try:
                 metadata = fetch_json(f"/lava89lib/{version}", response)
                 verify_registry_bytes(metadata, version, sha512, shasum)
@@ -173,9 +188,11 @@ def reconcile(archive, version, digest, disposition, ref, commit):
                 print(f"{outcome} for lava89lib@{version}: bytes and provenance match, npm latest is {latest}")
                 return
             except Pending as error:
-                print(f"Attempt {attempt}/12: {error}", file=sys.stderr)
-                if attempt < 12:
-                    sleep(10)
+                print(f"Attempt {attempt}: {error}", file=sys.stderr)
+                remaining = deadline - monotonic()
+                if attempt == max_attempts or remaining <= 0:
+                    break
+                sleep(min(10 * attempt, 30, remaining))
     raise ValueError(f"Could not verify publication completion for lava89lib@{version}")
 
 

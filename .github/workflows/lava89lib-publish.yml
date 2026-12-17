@@ -242,6 +242,7 @@ jobs:
           node-version: '24.24.0'
           package-manager-cache: false
       - name: Verify npm bytes, signed provenance and the latest dist-tag
+        timeout-minutes: 12
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           SHA256: ${{ needs.verify.outputs.sha256 }}
