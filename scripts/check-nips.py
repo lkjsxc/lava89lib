@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the matrix against an immutable app snapshot without editing source/."""
 
+import argparse
 import os
 from pathlib import Path
 import re
@@ -15,9 +16,9 @@ BASE = f"https://github.com/lkjsxc/lava89/blob/{APP}/"
 EXTRA = ROOT / "tests/nip34.rs"
 
 
-def parse(snapshot):
+def parse(snapshot, table, base):
     tests = {}
-    for line in (ROOT / "releases/nips.md").read_text().splitlines():
+    for line in (ROOT / "releases" / table).read_text().splitlines():
         if not line.startswith("| ") or line.startswith(("| NIP ", "| ---")):
             continue
         nip, status, library, source, witness, limit = line.strip("| ").split(" | ")
@@ -32,9 +33,9 @@ def parse(snapshot):
         name, path, number = test.groups()
 
         def pinned(url):
-            if not url.startswith(BASE + "crates/") or ".." in url:
+            if not url.startswith(base + "crates/") or ".." in url:
                 raise ValueError(f"Unpinned link for {nip}")
-            return snapshot / url[len(BASE):]
+            return snapshot / url[len(base):]
 
         if not pinned(link[1]).is_file():
             raise ValueError(f"Missing source for {nip}")
@@ -48,11 +49,25 @@ def parse(snapshot):
     return tests
 
 
-def check(snapshot):
+def check(snapshot, candidate):
+    repo = candidate or ROOT / "source"
+    revision = APP
+    if candidate:
+        revision = subprocess.check_output(
+            ["git", "-C", repo, "rev-parse", "HEAD"], text=True
+        ).strip()
     archive = snapshot.parent / "app.tar"
-    subprocess.run(["git", "-C", ROOT / "source", "archive", APP, "-o", archive], check=True)
+    subprocess.run(["git", "-C", repo, "archive", revision, "-o", archive], check=True)
     subprocess.run(["tar", "-xf", archive, "-C", snapshot], check=True)
-    tests = parse(snapshot)
+    tests = parse(snapshot, "nips.md", BASE)
+    if candidate:
+        # Keep historical release claims pinned. Check the two candidate rows
+        # and rerun all unchanged witnesses on the same candidate snapshot.
+        base = f"https://github.com/lkjsxc/lava89/blob/{revision}/"
+        updates = parse(snapshot, "nips-candidate.md", base)
+        if set(updates) != {"01", "42"} or not updates.keys() <= tests.keys():
+            raise ValueError("Expected candidate witnesses for NIP-01 and NIP-42")
+        tests.update(updates)
     shutil.copyfile(EXTRA, snapshot / "crates/lava89-core/tests/nip34.rs")
     for key in ("CARGO_BUILD_JOBS", "RUST_TEST_THREADS"):
         os.environ.setdefault(key, "4")
@@ -64,14 +79,17 @@ def check(snapshot):
     if run.returncode or missing:
         print(run.stdout[-2000:], file=sys.stderr)
         raise ValueError(f"cargo exit {run.returncode}, missing NIPs {missing}")
-    print(f"complete: {len(tests)}/{len(tests)} rows, {len(passed)}/{len(names)} tests at {APP}")
+    print(f"complete: {len(tests)}/{len(tests)} rows, {len(passed)}/{len(names)} tests at {revision}")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--candidate", type=Path, metavar="LAVA89")
+    args = parser.parse_args()
     try:
         with TemporaryDirectory() as temp:
             snapshot = Path(temp) / "app"
             snapshot.mkdir()
-            check(snapshot)
+            check(snapshot, args.candidate)
     except (ValueError, IndexError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"failed: {error}")
