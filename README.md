@@ -14,8 +14,8 @@ compared with 641.0 ms for nostr-tools with Wasm and 654.1 ms for Snort with
 Wasm.
 
 - [npm package](https://www.npmjs.com/package/lava89lib)
-- [Releases](https://github.com/lkjsxc/lava89/releases?q=lava89lib)
-- [v0.3.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89lib-v0.3.0)
+- [Releases](https://github.com/lkjsxc/lava89lib/releases)
+- [v0.3.0 release](https://github.com/lkjsxc/lava89lib/releases/tag/v0.3.0)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
 - [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/CHANGELOG.md)
 - [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/README.md)
@@ -116,7 +116,7 @@ system libraries are missing.
 
 ## Build from source
 
-Requires Git, Node.js 24, npm, Rustup and wasm-bindgen-cli 0.3.022.
+Requires Git, Node.js 24, npm, Rustup and wasm-bindgen-cli 0.2.122.
 Install the Rust toolchain specified by the submodule, including its
 WebAssembly target, and the matching wasm-bindgen CLI:
 
@@ -124,7 +124,7 @@ WebAssembly target, and the matching wasm-bindgen CLI:
 git clone --recursive https://github.com/lkjsxc/lava89lib.git
 cd lava89lib
 (cd source && rustup toolchain install --profile minimal --no-self-update)
-(cd source && cargo install --locked wasm-bindgen-cli --version 0.3.022)
+(cd source && cargo install --locked wasm-bindgen-cli --version 0.2.122)
 ./scripts/build.sh
 ```
 
@@ -133,6 +133,9 @@ set `LKJSTR_WASM_BINDGEN` to its executable path. The build uses the upstream
 library build script and npm pack. The builder downloads the pinned tiles
 archive and checks its SHA-256 before extracting it. To reuse a local copy,
 set `LAVA89_TILES_TARBALL` to its absolute path. The same digest check applies.
+
+See [reproduction and benchmark commands](releases/evidence.md) and the
+[test-linked NIP matrix](releases/nips.md).
 
 ## Source and contributions
 
