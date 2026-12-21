@@ -81,6 +81,7 @@ jobs:
         working-directory: example
         run: npm run smoke
       - name: Smoke freshly built package
+        id: fresh-package
         working-directory: example
         run: |
           set -euo pipefail

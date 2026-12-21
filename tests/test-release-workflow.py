@@ -36,6 +36,11 @@ reconcile = import_module("reconcile-release")
 sys.path.pop(0)
 
 
+def fresh_package_step():
+    steps = WORKFLOWS["ci.yml"]["jobs"]["build-and-smoke"]["steps"]
+    return next(step for step in steps if step.get("id") == "fresh-package")
+
+
 class WorkflowTests(unittest.TestCase):
     def test_pins_and_oidc_isolation(self):
         for name, workflow in WORKFLOWS.items():
@@ -84,7 +89,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('sha256sum --check --strict', wasm)
         self.assertNotIn(".sha256sum", wasm)
         self.assertIn("--locked", next(step["run"] for step in steps if "Cargo lockfile" in step.get("name", "")))
-        smoke = steps[-1]["run"]
+        fresh = fresh_package_step()
+        benchmark = next(step for step in steps if step.get("run") == "node benchmark.mjs")
+        self.assertLess(steps.index(fresh), steps.index(benchmark))
+        self.assertEqual(benchmark["working-directory"], "example")
+        smoke = fresh["run"]
         self.assertIn("source/lib/dist/package.json", smoke)
         self.assertIn("lava89lib-$version.tgz", smoke)
 
@@ -110,7 +119,7 @@ class ReleaseTests(unittest.TestCase):
         example = self.work / "example"
         example.mkdir()
         self.mock("npm", "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
-        script = WORKFLOWS["ci.yml"]["jobs"]["build-and-smoke"]["steps"][-1]["run"]
+        script = fresh_package_step()["run"]
         result = subprocess.run(["bash", "-c", script], cwd=example, env=self.env,
                                 capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.splitlines(), ["install", "--no-save", "--package-lock=false",
