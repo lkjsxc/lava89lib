@@ -90,7 +90,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn(".sha256sum", wasm)
         self.assertIn("--locked", next(step["run"] for step in steps if "Cargo lockfile" in step.get("name", "")))
         fresh = fresh_package_step()
-        benchmark = next(step for step in steps if step.get("run") == "node benchmark.mjs")
+        benchmark = next(step for step in steps if step.get("id") == "benchmark")
         self.assertLess(steps.index(fresh), steps.index(benchmark))
         self.assertEqual(benchmark["working-directory"], "example")
         smoke = fresh["run"]
@@ -124,6 +124,30 @@ class ReleaseTests(unittest.TestCase):
                                 capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.splitlines(), ["install", "--no-save", "--package-lock=false",
                                                        "../dist/lava89lib-12.34.56.tgz", "run", "smoke"])
+
+    def test_candidate_smoke_and_benchmark_keep_stable_archive_checks(self):
+        manifest = self.work / "source/lib/dist/package.json"
+        manifest.parent.mkdir(parents=True)
+        example = self.work / "example"
+        example.mkdir()
+        self.mock("npm", "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+        steps = WORKFLOWS["ci.yml"]["jobs"]["build-and-smoke"]["steps"]
+        benchmark = next(step["run"] for step in steps if step.get("id") == "benchmark")
+        (example / "benchmark.mjs").write_text("console.log(JSON.stringify(process.argv.slice(2)))")
+        for version, args in (("0.4.0-dev.0", ["--candidate", "../source"]), ("0.4.0", [])):
+            manifest.write_text(json.dumps({"version": version}))
+            result = subprocess.run(["bash", "-c", fresh_package_step()["run"]], cwd=example,
+                                    env=self.env, capture_output=True, text=True, check=True)
+            self.assertIn(f"../dist/lava89lib-{version}.tgz", result.stdout.splitlines())
+            result = subprocess.run(["bash", "-c", benchmark], cwd=example, env=self.env,
+                                    capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(result.stdout), args)
+        for version in ("0.4.0-dev.01", "0.4.0-rc.0", "0.4.0-dev.0/../bad"):
+            manifest.write_text(json.dumps({"version": version}))
+            result = subprocess.run(["bash", "-c", fresh_package_step()["run"]], cwd=example,
+                                    env=self.env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(result.stdout)
 
     def resolve(self, ref="refs/tags/v0.2.0", event="push", protected="true", deleted="false",
                 version="", tag_sha=COMMIT, changes=None):

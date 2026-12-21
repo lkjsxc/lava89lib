@@ -148,8 +148,10 @@ See [reproduction and benchmark commands](releases/evidence.md) and the
 ## Source and contributions
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
-of truth. The `source/` Git submodule is pinned to the commit tagged
-`lava89lib-v0.3.0`, the source for the 0.3.0 tarball.
+of truth. The `source/` Git submodule tracks a pinned 0.4.0 development build.
+Its [budget options](https://github.com/lkjsxc/lava89/blob/1b540fab889fa7870ee6e4ede0a13db6fe6b3211/lib/README.md#limits) include a byte budget for
+frequent authors. The API table above and links below describe the published 0.3.0
+package. To reproduce that build, check out `v0.3.0` before building.
 
 | Upstream path | Responsibility |
 | --- | --- |

@@ -23,6 +23,7 @@ and [upstream packaging](https://github.com/lkjsxc/lava89/blob/e0163b5975d62d1ce
 
 ```sh
 set -eu
+git checkout 5cef23f1eb7dcdc244150474131696bb60860227
 git submodule update --init --recursive
 test "$(git -C source rev-parse HEAD)" = "$(jq -r .commit releases/0.3.0.json)"
 ./scripts/build.sh

@@ -72,6 +72,10 @@ jobs:
           fi
           grep -Fxq 'cargo build --locked --release "$@" -p lava89-engine-worker --target wasm32-unknown-unknown' "$builder"
           ./scripts/build.sh
+          # The candidate benchmark requires the exact clean gitlink.
+          git -C source restore -- scripts/engine-build.sh
+          test "$(git -C source rev-parse HEAD)" = "$(git rev-parse HEAD:source)"
+          git -C source diff --exit-code HEAD -- Cargo.lock
       - name: Install example and Chromium
         working-directory: example
         run: |
@@ -86,9 +90,17 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p 'require("../source/lib/dist/package.json").version')
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-dev\.(0|[1-9][0-9]*))?$ ]]
           npm install --no-save --package-lock=false "../dist/lava89lib-$version.tgz"
           npm run smoke
-      - name: Verify the release archive and benchmark the installed Worker on loopback
+      - name: Benchmark the installed Worker on loopback
+        id: benchmark
         working-directory: example
-        run: node benchmark.mjs
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("../source/lib/dist/package.json").version')
+          if [[ "$version" == *-dev.* ]]; then
+            node benchmark.mjs --candidate ../source
+          else
+            node benchmark.mjs
+          fi
