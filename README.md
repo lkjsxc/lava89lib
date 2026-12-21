@@ -91,6 +91,14 @@ signature and payload. Already signed events require no signer.
 A query timeout returns collected results, not proof that no other matches
 exist.
 
+### How many authors can a client verify?
+
+Version 0.3.0 [caches verification tables](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/crates/lava89-nips/src/keys/repeated.rs)
+for up to eight frequent authors at a time. The client still verifies events
+from every other author. The cache places no limit on the number of accounts.
+See the [release limits](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.3.0/lib/README.md#limits)
+for relay, subscription and query bounds.
+
 ## Example
 
 With Node.js 24 and npm installed, run from the repository root:
