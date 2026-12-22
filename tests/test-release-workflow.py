@@ -223,7 +223,9 @@ fi
             "lava89_engine.js", "lava89_engine_bg.wasm", "package.json", "worker.js",
         )
         manifest = {"name": "lava89lib", "version": version, "repository": REPOSITORY}
-        if version == "0.3.0":
+        if version == "0.4.0":
+            files += ("example/consent.js", "example/h.js", "example/ledger.js")
+        if version in ("0.3.0", "0.4.0"):
             files += ("tiles/LICENSE", "tiles/NOTICE") + tuple(
                 f"tiles/{name}.{ext}" for name in
                 ("index", "layout", "geometry", "layout-parse", "layout-presentation", "layout-edge", "resize")
@@ -279,6 +281,15 @@ fi
             self.assertIn("Missing tarball entries", self.verify_tarball(version="0.3.0", omit=member).stderr)
         self.assertIn("package exports", self.verify_tarball(version="0.3.0", metadata={"exports": {}}).stderr)
         self.assertIn("Unexpected tarball entry", self.verify_tarball(extra="package/tiles/index.js").stderr)
+
+    def test_consent_example_package_contract(self):
+        self.assertEqual(self.verify_tarball(version="0.4.0").returncode, 0)
+        for member in ("example/consent.js", "example/h.js", "example/ledger.js"):
+            self.assertIn("Missing tarball entries", self.verify_tarball(version="0.4.0", omit=member).stderr)
+            self.assertIn("Unexpected tarball entry", self.verify_tarball(
+                version="0.3.0", extra=f"package/{member}").stderr)
+        self.assertIn("Unexpected tarball entry", self.verify_tarball(
+            version="0.4.0", extra="package/example/other.js").stderr)
 
     def test_rejects_lifecycle_and_manifest_mismatches(self):
         for field, value in (

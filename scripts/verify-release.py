@@ -21,6 +21,7 @@ PACKAGE_FILES = {
     "lava89_engine.js", "lava89_engine_bg.wasm", "package.json", "worker.js",
 }
 
+CONSENT_FILES = {"example/consent.js", "example/h.js", "example/ledger.js"}
 PRE_TILES = {"0.2.0", "0.2.1"}
 TILES_FILES = {"tiles/LICENSE", "tiles/NOTICE"} | {
     f"tiles/{module}.{suffix}"
@@ -101,6 +102,8 @@ def verify_archive(archive, version, expected_digest):
     # List members without extracting files. Require a single archive of ordinary
     # files with no extended headers, aliases, duplicate paths or hidden members.
     expected = PACKAGE_FILES if version in PRE_TILES else PACKAGE_FILES | TILES_FILES
+    if version not in PRE_TILES and version != "0.3.0":
+        expected = expected | CONSENT_FILES
     seen = set()
     end = 0
     with gzip.open(archive, "rb") as contents, tarfile.open(fileobj=contents, mode="r:") as package:

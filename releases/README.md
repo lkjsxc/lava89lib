@@ -29,7 +29,16 @@ with npm lifecycle scripts disabled during installation. Publish requires both
 verification and smoke to pass. It uses the same artifact and requires the
 GitHub environment `npm-publish` and the matching npm trusted publisher.
 
-The 0.3.0 producer packages the existing
+For 0.4.0 and later, the archive must also include the consent example's
+`example/consent.js`, `example/h.js` and `example/ledger.js`. Before tagging,
+run the same archive check as the workflow on the packed producer build.
+Keep the file lists for older versions exact so their receipts remain verifiable.
+
+```sh
+python3 scripts/verify-release.py archive "$tarball" "$version" "$sha256"
+```
+
+The producer since 0.3.0 packages the existing
 [lava89-tiles 0.1.0 release](https://github.com/lkjsxc/lava89/releases/tag/lava89-tiles-v0.1.0).
 For a packaging-only release, compare every shipped tile module, declaration,
 LICENSE and NOTICE with that archive. Compare the client and engine assets
