@@ -30,8 +30,8 @@ verification and smoke to pass. It uses the same artifact and requires the
 GitHub environment `npm-publish` and the matching npm trusted publisher.
 
 For 0.4.0 and later, the archive must also include the consent example's
-`example/consent.js`, `example/h.js` and `example/ledger.js`. Before tagging,
-run the same archive check as the workflow on the packed producer build.
+`example/consent.js`, `example/h.js` and `example/ledger.js`. For 0.5.0 and
+later, it must also include `nip19.js` and `nip19.d.ts`. Before tagging, run the same archive check as the workflow on the packed producer build.
 Keep the file lists for older versions exact so their receipts remain verifiable.
 
 ```sh
