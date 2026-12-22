@@ -76,6 +76,8 @@ jobs:
           git -C source restore -- scripts/engine-build.sh
           test "$(git -C source rev-parse HEAD)" = "$(git rev-parse HEAD:source)"
           git -C source diff --exit-code HEAD -- Cargo.lock
+      - name: Check that the package README shows the tested examples
+        run: node scripts/check-readme-examples.mjs
       - name: Install example and Chromium
         working-directory: example
         run: |

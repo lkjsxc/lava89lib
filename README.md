@@ -15,11 +15,11 @@ Wasm.
 
 - [npm package](https://www.npmjs.com/package/lava89lib)
 - [Releases](https://github.com/lkjsxc/lava89lib/releases)
-- [v0.4.0 release](https://github.com/lkjsxc/lava89lib/releases/tag/v0.4.0)
+- [v0.5.0 release](https://github.com/lkjsxc/lava89lib/releases/tag/v0.5.0)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
-- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/lib/CHANGELOG.md)
-- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/lib/README.md)
-- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/lib/index.d.ts)
+- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/CHANGELOG.md)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/index.d.ts)
 
 ## Install
 
@@ -29,23 +29,42 @@ npm install lava89lib
 
 Modern browsers with WebAssembly and dedicated module Workers are supported.
 Named persistent storage additionally requires IndexedDB and Web Locks.
-This is a browser library, not a Node.js or SSR client. For Vite, exclude
-`lava89lib` from `optimizeDeps` so Worker assets resolve correctly.
+This is a browser library, not a Node.js or SSR client. With Vite 7 or
+earlier, exclude `lava89lib` from `optimizeDeps` so Worker assets resolve
+correctly.
 
-## Tiles
+## Examples
 
-Use the layout helpers on their own with a separate import. This path loads
-only the tiles modules and includes TypeScript declarations.
+Three small pages, each with one script you can copy:
 
-```js
-import { pane, split } from 'lava89lib/tiles';
+| Page | Script | Shows |
+| --- | --- | --- |
+| Profile | [profile.js](example/profile.js) | Name, picture and latest notes for an npub |
+| Live feed | [feed.js](example/feed.js) | A hashtag, sorted and updated as notes arrive |
+| Post | [post.js](example/post.js) | Signing with a NIP-07 extension and each relay's answer |
 
-const layout = split('row', [pane(['home']), pane(['inbox'])]);
+With Node.js 24 and npm installed, run from the repository root:
+
+```sh
+./scripts/example.sh
 ```
 
-The ESM files and declarations come from the
-[lava89-tiles 0.1.0 archive](https://github.com/lkjsxc/lava89/releases/tag/lava89-tiles-v0.1.0).
-Importing this subpath does not load the Nostr client, Worker or WebAssembly.
+Open the URL printed by Vite. The pages use public relays. Add
+`?relay=ws://localhost:7000` to use your own. The Post page publishes a real
+note when you approve it in your extension.
+
+CI runs all three in Chromium against disposable local relays, including one
+that refuses writes and one that never answers. To do the same:
+
+```sh
+cd example
+npm ci
+npx playwright install chromium
+npm run smoke
+```
+
+On Linux, use `npx playwright install --with-deps chromium` if browser
+system libraries are missing.
 
 ## Usage
 
@@ -79,8 +98,8 @@ try {
 | `createClient({ relays, storage?, signer?, auth?, budgets?, onStorageError? })` | Create an isolated client; await its `ready` promise. |
 | `client.query(filters, { timeout?, maxEvents? })` | Collect unique verified events until EOSE, a limit or the deadline (milliseconds). |
 | `client.queryDetailed(filters, { timeout?, maxEvents? })` | Return verified events and a status for each normalized relay. |
-| `client.subscribe(filters, { onEvent, onEose?, onError? })` | Subscribe to verified events; returns a subscription with `ready` and `close()`. |
-| `client.publish(event)` | Send a signed event or sign an event template using the supplied signer; returns the ID and per-relay results. |
+| `client.subscribe(filters, { onEvent, onEose?, onError?, eoseTimeout? })` | Subscribe to verified events; returns a subscription with `ready` and `close()`. |
+| `client.publish(event, { timeout?, onResult? })` | Send a signed event or sign an event template using the supplied signer; reports each relay's answer to `onResult` and returns the ID and all results. |
 | `client.setRelays(relays)` | Change the configured relay set. |
 | `client.close()` | Release all client resources; returns a promise. |
 
@@ -93,38 +112,33 @@ A query timeout returns collected results, not proof that no other matches
 exist.
 
 For optional NIP-42 relay authentication, supply `auth.pubkey` and
-`auth.signEvent`. The [signer consent example](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/lib/example)
+`auth.signEvent`. The [signer consent example](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/lib/example)
 shows how to ask before signing in and display the outcome for each relay.
+
+`lava89lib/nip19` converts npub, note, nprofile, nevent and naddr identifiers
+without loading the engine.
 
 ### How many authors can a client verify?
 
 The client can verify events from any author. The `verificationBytes`
 budget (512 KiB by default) limits the space for reusable verification
-tables and identifiers. See the [release limits](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/lib/README.md#limits)
+tables and identifiers. See the [release limits](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/README.md#limits)
 for the other per-client budgets.
 
-## Example
+## Tiles
 
-With Node.js 24 and npm installed, run from the repository root:
+Use the layout helpers on their own with a separate import. This path loads
+only the tiles modules and includes TypeScript declarations.
 
-```sh
-./scripts/example.sh
+```js
+import { pane, split } from 'lava89lib/tiles';
+
+const layout = split('row', [pane(['home']), pane(['inbox'])]);
 ```
 
-Open the URL printed by Vite, enter a relay URL and click Read.
-The example uses the pinned 0.2.0 GitHub release tarball.
-It reads only and never publishes. To test it against a disposable local
-relay with headless Chromium:
-
-```sh
-cd example
-npm ci
-npx playwright install chromium
-npm run smoke
-```
-
-On Linux, use `npx playwright install --with-deps chromium` if browser
-system libraries are missing.
+The ESM files and declarations come from the
+[lava89-tiles 0.1.0 archive](https://github.com/lkjsxc/lava89/releases/tag/lava89-tiles-v0.1.0).
+Importing this subpath does not load the Nostr client, Worker or WebAssembly.
 
 ## Build from source
 
@@ -153,16 +167,16 @@ See [reproduction and benchmark commands](releases/evidence.md) and the
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
 of truth. The `source/` Git submodule pins the upstream commit recorded in the
-[0.4.0 release descriptor](releases/0.4.0.json).
+[0.5.0 release descriptor](releases/0.5.0.json).
 
 | Upstream path | Responsibility |
 | --- | --- |
-| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/lib) | JavaScript API, types and package metadata |
-| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/engine/library-worker.js) | Dedicated Worker transport |
-| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
-| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/crates/lava89-core) | Engine policy and storage |
-| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.4.0/crates/lava89-nips) | Protocol codecs and cryptography |
-| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.4.0/scripts/build-lava89lib.sh) | Upstream package builder |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/scripts/build-lava89lib.sh) | Upstream package builder |
 
 File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
 Changes to the library API or engine implementation belong upstream in
