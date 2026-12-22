@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+body { max-width: 38rem; margin: 2rem auto; padding: 0 1rem; }
+form { display: grid; gap: .5rem; justify-items: start; margin-block: 1.5rem; }
+input, textarea { box-sizing: border-box; width: 100%; font: inherit; }
+button { font: inherit; padding: .4rem 1rem; }
+ol, ul { list-style: none; padding: 0; }
+li { padding: .75rem 0; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+img { border-radius: 50%; object-fit: cover; }

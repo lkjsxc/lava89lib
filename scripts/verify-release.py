@@ -22,6 +22,8 @@ PACKAGE_FILES = {
 }
 
 CONSENT_FILES = {"example/consent.js", "example/h.js", "example/ledger.js"}
+NIP19_FILES = {"nip19.js", "nip19.d.ts"}
+PRE_NIP19 = {"0.2.0", "0.2.1", "0.3.0", "0.4.0"}
 PRE_TILES = {"0.2.0", "0.2.1"}
 TILES_FILES = {"tiles/LICENSE", "tiles/NOTICE"} | {
     f"tiles/{module}.{suffix}"
@@ -104,6 +106,8 @@ def verify_archive(archive, version, expected_digest):
     expected = PACKAGE_FILES if version in PRE_TILES else PACKAGE_FILES | TILES_FILES
     if version not in PRE_TILES and version != "0.3.0":
         expected = expected | CONSENT_FILES
+    if version not in PRE_NIP19:
+        expected = expected | NIP19_FILES
     seen = set()
     end = 0
     with gzip.open(archive, "rb") as contents, tarfile.open(fileobj=contents, mode="r:") as package:
@@ -134,7 +138,10 @@ def verify_package(metadata, version):
             and metadata.get("version") == version and metadata.get("repository") == PACKAGE_REPOSITORY,
             "Package name, version or repository does not match the release")
     if version not in PRE_TILES:
+        nip19 = {} if version in PRE_NIP19 else {
+            "./nip19": {"types": "./nip19.d.ts", "import": "./nip19.js"}}
         require(metadata.get("exports") == {
+            **nip19,
             ".": {"types": "./index.d.ts", "import": "./index.js"},
             "./tiles": {"types": "./tiles/index.d.ts", "import": "./tiles/index.js"},
             "./worker.js": "./worker.js",

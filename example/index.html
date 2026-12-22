@@ -3,17 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>lava89lib example</title>
+  <title>lava89lib examples</title>
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <h1>Read Nostr notes</h1>
-  <form id="reader">
-    <label for="relay">Relay URL</label>
-    <input id="relay" type="url" value="wss://relay.damus.io" required>
-    <button type="submit">Read</button>
+  <h1>lava89lib examples</h1>
+  <form action="/profile.html">
+    <label for="who">Profile of an npub</label>
+    <input id="who" name="who" value="npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6" required>
+    <button>Open</button>
   </form>
-  <p id="status" role="status">Enter a relay URL to get started.</p>
-  <ol id="notes"></ol>
-  <script type="module" src="/main.js"></script>
+  <form action="/feed.html">
+    <label for="tag">Live feed of a hashtag</label>
+    <input id="tag" name="tag" value="nostr" required>
+    <button>Open</button>
+  </form>
+  <p><a href="/post.html">Post a note with your NIP-07 extension</a></p>
 </body>
 </html>
