@@ -15,11 +15,11 @@ Wasm.
 
 - [npm package](https://www.npmjs.com/package/lava89lib)
 - [Releases](https://github.com/lkjsxc/lava89lib/releases)
-- [v0.5.0 release](https://github.com/lkjsxc/lava89lib/releases/tag/v0.5.0)
+- [v0.6.0 release](https://github.com/lkjsxc/lava89lib/releases/tag/v0.6.0)
 - [Nostr library benchmarks](https://github.com/lkjsxc/nostr-benchmarks)
-- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/CHANGELOG.md)
-- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/README.md)
-- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/index.d.ts)
+- [Changelog](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/lib/CHANGELOG.md)
+- [Full API documentation](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/lib/README.md)
+- [TypeScript declarations](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/lib/index.d.ts)
 
 ## Install
 
@@ -112,17 +112,22 @@ A query timeout returns collected results, not proof that no other matches
 exist.
 
 For optional NIP-42 relay authentication, supply `auth.pubkey` and
-`auth.signEvent`. The [signer consent example](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/lib/example)
+`auth.signEvent`. The [signer consent example](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/lib/example)
 shows how to ask before signing in and display the outcome for each relay.
 
 `lava89lib/nip19` converts npub, note, nprofile, nevent and naddr identifiers
 without loading the engine.
 
+`lava89lib/read` is a smaller entry for pages that only show profiles or notes.
+It has `ready`, `subscribe`, `query`, `setRelays` and `close`, and cannot
+publish or sign in to relays. Import only one of the two entries on a page. See
+[Read only, with a smaller download](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/lib/README.md#read-only-with-a-smaller-download).
+
 ### How many authors can a client verify?
 
 The client can verify events from any author. The `verificationBytes`
 budget (512 KiB by default) limits the space for reusable verification
-tables and identifiers. See the [release limits](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/lib/README.md#limits)
+tables and identifiers. See the [release limits](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/lib/README.md#limits)
 for the other per-client budgets.
 
 ## Tiles
@@ -166,20 +171,17 @@ See [reproduction and benchmark commands](releases/evidence.md) and the
 ## Source and contributions
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
-of truth. The `source/` Git submodule tracks a pinned 0.6.0 development build,
-which adds the unpublished [`lava89lib/read`](https://github.com/lkjsxc/lava89/blob/6a829ee54a7bba56e6b02226ffc5bd79483321d3/lib/README.md#read-only-with-a-smaller-download)
-entry for pages that only read. The API table above and the links below describe
-the published 0.5.0 package. To reproduce that build, check out `v0.5.0` before
-building.
+of truth. The `source/` Git submodule pins the upstream commit recorded in the
+[0.6.0 release descriptor](releases/0.6.0.json).
 
 | Upstream path | Responsibility |
 | --- | --- |
-| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/lib) | JavaScript API, types and package metadata |
-| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/engine/library-worker.js) | Dedicated Worker transport |
-| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
-| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-core) | Engine policy and storage |
-| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.5.0/crates/lava89-nips) | Protocol codecs and cryptography |
-| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.5.0/scripts/build-lava89lib.sh) | Upstream package builder |
+| [`lib/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/lib) | JavaScript API, types and package metadata |
+| [`engine/library-worker.js`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/engine/library-worker.js) | Dedicated Worker transport |
+| [`crates/lava89-engine-worker/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/crates/lava89-engine-worker) | Rust/Wasm Worker |
+| [`crates/lava89-core/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/crates/lava89-core) | Engine policy and storage |
+| [`crates/lava89-protocol/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/crates/lava89-protocol), [`crates/lava89-nips/`](https://github.com/lkjsxc/lava89/tree/lava89lib-v0.6.0/crates/lava89-nips) | Protocol codecs and cryptography |
+| [`scripts/build-lava89lib.sh`](https://github.com/lkjsxc/lava89/blob/lava89lib-v0.6.0/scripts/build-lava89lib.sh) | Upstream package builder |
 
 File library issues [here](https://github.com/lkjsxc/lava89lib/issues).
 Changes to the library API or engine implementation belong upstream in
