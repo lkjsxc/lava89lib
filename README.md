@@ -166,8 +166,11 @@ See [reproduction and benchmark commands](releases/evidence.md) and the
 ## Source and contributions
 
 The [lava89 repository](https://github.com/lkjsxc/lava89) is the single source
-of truth. The `source/` Git submodule pins the upstream commit recorded in the
-[0.5.0 release descriptor](releases/0.5.0.json).
+of truth. The `source/` Git submodule tracks a pinned 0.6.0 development build,
+which adds the unpublished [`lava89lib/read`](https://github.com/lkjsxc/lava89/blob/6a829ee54a7bba56e6b02226ffc5bd79483321d3/lib/README.md#read-only-with-a-smaller-download)
+entry for pages that only read. The API table above and the links below describe
+the published 0.5.0 package. To reproduce that build, check out `v0.5.0` before
+building.
 
 | Upstream path | Responsibility |
 | --- | --- |
