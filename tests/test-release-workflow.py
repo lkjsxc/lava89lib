@@ -223,11 +223,14 @@ fi
             "lava89_engine.js", "lava89_engine_bg.wasm", "package.json", "worker.js",
         )
         manifest = {"name": "lava89lib", "version": version, "repository": REPOSITORY}
-        if version in ("0.4.0", "0.5.0"):
+        if version in ("0.4.0", "0.5.0", "0.6.0"):
             files += ("example/consent.js", "example/h.js", "example/ledger.js")
-        if version == "0.5.0":
+        if version in ("0.5.0", "0.6.0"):
             files += ("nip19.js", "nip19.d.ts")
-        if version in ("0.3.0", "0.4.0", "0.5.0"):
+        if version == "0.6.0":
+            files += tuple("read/" + name for name in (
+                "client.js", "index.d.ts", "index.js", "lava89_engine.js", "lava89_engine_bg.wasm", "worker.js"))
+        if version in ("0.3.0", "0.4.0", "0.5.0", "0.6.0"):
             files += ("tiles/LICENSE", "tiles/NOTICE") + tuple(
                 f"tiles/{name}.{ext}" for name in
                 ("index", "layout", "geometry", "layout-parse", "layout-presentation", "layout-edge", "resize")
@@ -238,8 +241,10 @@ fi
                 "./tiles": {"types": "./tiles/index.d.ts", "import": "./tiles/index.js"},
                 **{"./" + name: "./" + name for name in ("worker.js", "lava89_engine.js", "lava89_engine_bg.wasm")},
             }
-        if version == "0.5.0":
+        if version in ("0.5.0", "0.6.0"):
             manifest["exports"]["./nip19"] = {"types": "./nip19.d.ts", "import": "./nip19.js"}
+        if version == "0.6.0":
+            manifest["exports"]["./read"] = {"types": "./read/index.d.ts", "import": "./read/index.js"}
         manifest.update(metadata or {})
         with (gzip.GzipFile(path, "wb", mtime=0) as compressed,
               tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as archive):
@@ -301,6 +306,15 @@ fi
             self.assertIn("Missing tarball entries", self.verify_tarball(version="0.5.0", omit=member).stderr)
             self.assertIn("Unexpected tarball entry", self.verify_tarball(
                 version="0.4.0", extra=f"package/{member}").stderr)
+
+    def test_read_package_contract(self):
+        self.assertEqual(self.verify_tarball(version="0.6.0").returncode, 0)
+        for member in ("read/index.js", "read/index.d.ts", "read/client.js", "read/worker.js",
+                       "read/lava89_engine.js", "read/lava89_engine_bg.wasm"):
+            self.assertIn("Missing tarball entries", self.verify_tarball(version="0.6.0", omit=member).stderr)
+            self.assertIn("Unexpected tarball entry", self.verify_tarball(
+                version="0.5.0", extra=f"package/{member}").stderr)
+        self.assertIn("package exports", self.verify_tarball(version="0.6.0", metadata={"exports": {}}).stderr)
 
     def test_rejects_lifecycle_and_manifest_mismatches(self):
         for field, value in (

@@ -24,6 +24,9 @@ PACKAGE_FILES = {
 CONSENT_FILES = {"example/consent.js", "example/h.js", "example/ledger.js"}
 NIP19_FILES = {"nip19.js", "nip19.d.ts"}
 PRE_NIP19 = {"0.2.0", "0.2.1", "0.3.0", "0.4.0"}
+READ_FILES = {f"read/{name}" for name in (
+    "client.js", "index.d.ts", "index.js", "lava89_engine.js", "lava89_engine_bg.wasm", "worker.js")}
+PRE_READ = PRE_NIP19 | {"0.5.0"}
 PRE_TILES = {"0.2.0", "0.2.1"}
 TILES_FILES = {"tiles/LICENSE", "tiles/NOTICE"} | {
     f"tiles/{module}.{suffix}"
@@ -108,6 +111,8 @@ def verify_archive(archive, version, expected_digest):
         expected = expected | CONSENT_FILES
     if version not in PRE_NIP19:
         expected = expected | NIP19_FILES
+    if version not in PRE_READ:
+        expected = expected | READ_FILES
     seen = set()
     end = 0
     with gzip.open(archive, "rb") as contents, tarfile.open(fileobj=contents, mode="r:") as package:
@@ -140,8 +145,11 @@ def verify_package(metadata, version):
     if version not in PRE_TILES:
         nip19 = {} if version in PRE_NIP19 else {
             "./nip19": {"types": "./nip19.d.ts", "import": "./nip19.js"}}
+        read = {} if version in PRE_READ else {
+            "./read": {"types": "./read/index.d.ts", "import": "./read/index.js"}}
         require(metadata.get("exports") == {
             **nip19,
+            **read,
             ".": {"types": "./index.d.ts", "import": "./index.js"},
             "./tiles": {"types": "./tiles/index.d.ts", "import": "./tiles/index.js"},
             "./worker.js": "./worker.js",
